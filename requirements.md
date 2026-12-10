@@ -5,12 +5,11 @@
 
 ## Functional Requirements
 
-- The LED must initially be OFF following a system reset.
-- The device must enter the 1 Hz flashing mode following initialisation.
 - Pressing the button while the LED is flashing at 1 Hz must transition the device to the 2 Hz flashing mode.
 - Pressing the button while the LED is flashing at 2 Hz must transition the device to the 1 Hz flashing mode.
-- A single physical button press must result in exactly one transition between flashing modes.
-- Pressing the button should reliably transition from one flashing mode to another.
+- The device must be flashing at 1 Hz following initialisation.
+- A single button press should reliably transition between flashing modes once.
+  1. Pressing the button should transition between flashing modes within a certain timeframe.
 
 ## Hardware Requirements
 
@@ -18,7 +17,7 @@
 - Use the onboard user button (KEY), connected to PA0.
 - Use only a single LED, connected to PC13.
 - Use hardware timers to control the LED flashing frequency.
-- Detect button presses through GPIO polling.
+- Detect button presses via polling.
 
 ## Software Requirements
 
@@ -29,8 +28,8 @@
 ## Development Environment
 
 - Use Visual Studio Code as the primary development environment.
-- Use PlatformIO for building and uploading the firmware.
+- Use PlatformIO for building and flashing the firmware.
 
 ## Deliverables
 
-All project deliverables, including documentation and source code, must be uploaded to the following GitHub repository: [https://github.com/numnum5/Mini_project](https://github.com/numnum5/Mini_project)
+All project deliverables, including documentation and source code, must be uploaded to the following public GitHub repository: [https://github.com/numnum5/Mini_project](https://github.com/numnum5/Mini_project)
