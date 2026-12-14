@@ -9,7 +9,7 @@
 - Pressing the button while the LED is flashing at 2 Hz must transition the device to the 1 Hz flashing mode.
 - The device must be flashing at 1 Hz following initialisation.
 - A single button press should reliably transition between flashing modes once.
-  1. Pressing the button should transition between flashing modes within a certain timeframe.
+- Pressing the button should transition between flashing modes within a certain timeframe.
 
 ## Hardware Requirements
 
@@ -17,12 +17,12 @@
 - Use the onboard user button (KEY), connected to PA0.
 - Use only a single LED, connected to PC13.
 - Use hardware timers to control the LED flashing frequency.
-- Detect button presses via polling.
 
 ## Software Requirements
 
 - Use the C programming language.
 - Use Arm CMSIS HAL for register-level peripheral access.
+- Detect button presses via polling.
 - Keep the source code clean, readable and well documented.
 
 ## Development Environment
