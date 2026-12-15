@@ -2,13 +2,14 @@
 
 #define LED_CONTROL_PIN_POS 13
 #define BUTTON_CONTROL_PIN_POS 0
+#define FAST_MODE_PERIOD_MS 100
+#define SLOW_MODE_PERIOD_MS 1000
+#define DEBOUNCE_DELAY_MS 20
 
-#define FAST_MODE_FREQ 2
-#define SLOW_MODE_FREQ 1
-#define DEBOUNCE_THRESHOLD 20
-
-// mode 0 is slow, mode 1 is fast
-volatile uint8_t mode = 0;
+// Shared variables
+volatile uint8_t state_new;
+volatile uint32_t debouncing_counter;
+volatile uint32_t systick;
 
 void led_init(void) {
     // Enable GPIO C on AHB bus 1
@@ -24,10 +25,12 @@ void led_init(void) {
     GPIOC->BSRR = (1U << (LED_CONTROL_PIN_POS + 16U));
 }
 
-
 void button_init(void) {
     // Enable
     RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN;
+
+    // Enable SYSCFG clock
+    RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
 
     // set mode to input
     GPIOA->MODER &= ~(3U << (BUTTON_CONTROL_PIN_POS * 2));
@@ -37,172 +40,118 @@ void button_init(void) {
 
     // Pull down, active row
     GPIOA->PUPDR |= (1U << (BUTTON_CONTROL_PIN_POS * 2));
+
+    // Clear the first 4 bits of EXTICR1 to map GPIO A to EXTI0
+    SYSCFG->EXTICR[0] &= ~(0xFU << BUTTON_CONTROL_PIN_POS);
+
+    // Enable rising-edge detection
+    EXTI->RTSR |= (1U << BUTTON_CONTROL_PIN_POS);
+
+    // Enable falling-edge detection
+    EXTI->FTSR |= (1U << BUTTON_CONTROL_PIN_POS);
+
+    // Clear status
+    EXTI->PR = (1U << BUTTON_CONTROL_PIN_POS);
+
+    // Clear mask
+    EXTI->IMR |= EXTI_PR_PR0;
+
+    // Enable NVIC for EXTI0
+    NVIC_SetPriority(EXTI0_IRQn, 1);
+    NVIC_EnableIRQ(EXTI0_IRQn);
 }
 
 void timers_init(void) {
-    // f -update = 16MHz / (PSC + 1) (ARR + 1)
 
-    // PSC = 0 fixed
-    // ENable general purpose timer 2 and 3
-    RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
-    RCC->APB1ENR |= RCC_APB1ENR_TIM5EN;
+    // Enable timer peripheral
     RCC->APB1ENR |= RCC_APB1ENR_TIM3EN;
 
-
-    TIM2->CR1 = 0;
     TIM3->CR1 = 0;
-    TIM5->CR1 = 0;
-
-    // TIM3->CR1 = 0;
-    // only allow overflow/underflow to generate update requests
-    // TIM2->CR1 |= TIM_CR1_URS;
-    // TIM2->CR1 |= TIM_CR1_URS;
-    
-    TIM2->PSC = 0;
     TIM3->PSC = 0;
-    TIM5->PSC = 0;
 
-    TIM2->ARR = (15999999 / FAST_MODE_FREQ);
     TIM3->ARR = (15999); // 1ms
-    TIM5->ARR = (15999999 / SLOW_MODE_FREQ);
-    
     // Create update event via software to apply the configuration
-    TIM2->EGR = TIM_EGR_UG;
     TIM3->EGR = TIM_EGR_UG;
-    TIM5->EGR = TIM_EGR_UG;
     
-    // clear
-    TIM2->SR = 0;
+    // Clear status
     TIM3->SR = 0;
-    TIM5->SR = 0;
-
-    NVIC_SetPriority(TIM2_IRQn, 1);
-    NVIC_EnableIRQ(TIM2_IRQn);
 
     NVIC_SetPriority(TIM3_IRQn, 1);
     NVIC_EnableIRQ(TIM3_IRQn);
 
-    NVIC_SetPriority(TIM5_IRQn, 1);
-    NVIC_EnableIRQ(TIM5_IRQn);
-
-    // enable timer
-    TIM2->DIER |= TIM_DIER_UIE;
-
-    // start timer
-    TIM2->CR1 |= TIM_CR1_CEN;
-
-    // enable timer
+    // Enable timer
     TIM3->DIER |= TIM_DIER_UIE;
-
-    // start timer
+    
+    // Start timer
     TIM3->CR1 |= TIM_CR1_CEN;
-
-    TIM5->DIER |= TIM_DIER_UIE;
-    TIM5->CR1 |= TIM_CR1_CEN;
 }
-
-void TIM2_IRQHandler(void)
-{
-    if (mode) {
-        if (TIM2->SR & TIM_SR_UIF) {
-    
-            // toggler (use ODR)
-            GPIOC->ODR ^= (1U << LED_CONTROL_PIN_POS);
-        }
-    }
-    
-    TIM2->SR = ~TIM_SR_UIF;
-
-}
-
-volatile uint8_t debounced_state = 1;
 
 void TIM3_IRQHandler(void)
 {
-    static uint8_t count = 0;
-    uint8_t sample = GPIOA->IDR & (1U << BUTTON_CONTROL_PIN_POS);
+    
+    // Mode 0 is slow, mode 1 is fast
+    static volatile uint8_t mode = 0;
+    static volatile uint32_t fast_counter = 0;
+    static volatile uint32_t slow_counter = 0;
+    static volatile uint8_t state;
+    systick++;
 
-    // Sample = 1, state debounced = 1
-    // false
+    // Wait 20ms before actually checking the state of the button
+    if (state != state_new && systick >= debouncing_counter) {
+        state = state_new;
 
-    uint8_t changed = sample ^ debounced_state;
+        if (state) {
+            mode = 1;
+            // we want to take effect immdeiately
+            fast_counter = systick;
+        } else {
+            mode = 0;
+            slow_counter = systick;
+        }
+    }
 
-    if (changed) {
-        count++;
-
-        if (count == 20) {
-            count = 0;
-            debounced_state = sample;
-        } 
+    if (mode) {
+        if (systick >= fast_counter) {
+            GPIOC->ODR ^= (1U << LED_CONTROL_PIN_POS);
+            fast_counter = systick + (FAST_MODE_PERIOD_MS);
+        }
     } else {
-        count = 0;
+        if (systick >= slow_counter) {
+            GPIOC->ODR ^= (1U << LED_CONTROL_PIN_POS);
+            slow_counter = systick + (SLOW_MODE_PERIOD_MS);
+        }
     }
 
     TIM3->SR = ~TIM_SR_UIF;
 }
 
-void TIM5_IRQHandler(void)
+void EXTI0_IRQHandler(void)
 {
-    if (! mode) {
-        if (TIM5->SR & TIM_SR_UIF) {
-            GPIOC->ODR ^= (1U << LED_CONTROL_PIN_POS);
-        }
+    debouncing_counter = systick + DEBOUNCE_DELAY_MS;
+
+    if (!(GPIOA->IDR & GPIO_IDR_ID0)) {
+        // Button pressed
+        state_new = 1;
+    } else {
+        // Button released
+        state_new = 0;
     }
-    
-    TIM5->SR = ~TIM_SR_UIF;
+
+    EXTI->PR = EXTI_PR_PR0;
 }
 
-
 int main(void) {
-
     __disable_irq(); 
     led_init();
     button_init();
     timers_init();
     __enable_irq();
 
+    // A small delay to let config register the changes.
     for (volatile uint32_t delay = 0; delay < 20000; delay++);
 
-
-    // active low so 1 means not pressed
-    uint8_t current = 1;
-    uint8_t previous = 1;
-    uint8_t falling_edge = 0;
-
-    while (1)
-    {
-        previous = current;
-        current = state_debounced;
-
-        // e.g. button_state_r = 1 and button state = 0 after pressing
-
-        // is falling will be false
-        // !button state r = 0
-        // if a change occurred
-        // changed = 1 and button_state = 0
-        // changed = 1 and button_state = 1
-
-        // 0000000001 ^ 00000000 = 0000000001 & 1111111111 = true
-        // 0000000000 ^ 00000001 = 0000000001 & 1111111110 = false
-        falling_edge = (previous ^ current) & ~(current);
-
-        // button pressed
-        if (falling_edge) {
-            // toggle mode
-            __disable_irq();
-           
-            // Begin critical section
-            mode = ! mode;
-
-             // raise a software interrupt manually (should this be in critical section??)
-            if (mode) {
-                TIM2->EGR = TIM_EGR_UG;
-            } else {
-                TIM5->EGR = TIM_EGR_UG;
-            }
-            // End critical section
-
-            __enable_irq();
-        }
+    // Put cpu on lower power
+    while(1) {
+        __WFI();
     }
 }
