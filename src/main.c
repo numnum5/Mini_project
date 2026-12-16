@@ -98,7 +98,7 @@ void TIM3_IRQHandler(void)
 {
     // Mode 0 is slow, mode 1 is fast
     static volatile uint8_t mode = 0;
-    static volatile uint8_t state;
+    static volatile uint8_t state = 0;
     static volatile uint32_t fast_counter = 0;
     static volatile uint32_t slow_counter = 0;
 
