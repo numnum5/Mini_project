@@ -6,12 +6,12 @@
 #define DEBOUNCE_DELAY_MS 20 // 20ms
 
 // User defined config
-#define FAST_MODE_FREQUENCY 10 // 2Hz
+#define FAST_MODE_FREQUENCY 2 // 2Hz
 #define SLOW_MODE_FREQUENCY 1 // 1Hz
 
 // Periods of different frequencies in miliseconds
-#define SLOW_MS (SYSTICK_FREQUENCY / SLOW_MODE_FREQUENCY)
-#define FAST_MS (SYSTICK_FREQUENCY / FAST_MODE_FREQUENCY)
+#define SLOW_MS (SYSTICK_FREQUENCY / (SLOW_MODE_FREQUENCY * 2))
+#define FAST_MS (SYSTICK_FREQUENCY / (FAST_MODE_FREQUENCY * 2))
 
 void led_init(void);
 void button_init(void);
