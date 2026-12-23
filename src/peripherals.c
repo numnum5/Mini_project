@@ -103,10 +103,6 @@ void TIM3_IRQHandler(void)
 
     systick++;
 
-    // Uint32 max = 4,294,967,295, there is a chance debouncing counter wraps around 
-    // to between 1 to 19, which hold the below condition true even though it's not
-    // Applies to LED counters as well
-
     // Wait 20ms before actually checking the state of the button
     if (state != state_new && ((int32_t)(systick - debouncing_counter) >= 0)) {
         state = state_new;
@@ -128,7 +124,7 @@ void TIM3_IRQHandler(void)
     if (mode) {
         if ((int32_t)(systick - fast_counter) >= 0) {
             GPIOC->ODR ^= (1U << LED_CONTROL_PIN_POS);
-            fast_counter = systick + (FAST_MS);
+            fast_counter = systick + FAST_MS;
         }
     } else {
         if ((int32_t)(systick - slow_counter) >= 0) {
